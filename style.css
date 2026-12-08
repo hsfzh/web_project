@@ -293,17 +293,25 @@ textarea {
     padding: 16px min(16px, 4vw) min(32px, 5vh);
 }
 
+.writing-controls {
+    display: grid;
+    gap: 8px;
+    width: min(600px, 100%);
+    margin: auto auto 0;
+}
+
+#release-emotion-button {
+    justify-self: end;
+}
+
 .input-area form {
     display: flex;
-    flex: none;
     flex-wrap: wrap;
     justify-content: flex-end;
     align-items: flex-end;
     gap: 8px;
     padding: 8px;
 
-    width: min(600px, 100%);
-    margin: auto auto 0;
     border-radius: 28px;
     background: #151a24;
 }
