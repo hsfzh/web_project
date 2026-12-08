@@ -8,9 +8,11 @@ startAnimation();
 const backgroundMusic = document.getElementById("background-music");
 backgroundMusic.volume = 0.35;
 
+const playbackEvents = ["pointerdown", "keydown", "touchstart"];
+
 function startBackgroundMusic() {
     backgroundMusic.play().then(() => {
-        ["pointerdown", "keydown", "touchstart"].forEach(type => {
+        playbackEvents.forEach(type => {
             document.removeEventListener(type, startBackgroundMusic);
         });
     }).catch(() => {
@@ -18,7 +20,7 @@ function startBackgroundMusic() {
     });
 }
 
-["pointerdown", "keydown", "touchstart"].forEach(type => {
+playbackEvents.forEach(type => {
     document.addEventListener(type, startBackgroundMusic);
 });
 startBackgroundMusic();

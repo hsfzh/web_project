@@ -2,6 +2,8 @@ import { CONFIG, clamp01, hexToRgba, lerp, state } from "./state.js";
 
 const canvas = document.getElementById("light-canvas");
 const context = canvas.getContext("2d");
+const darkTrailEdge = "rgba(5, 9, 20, 0)";
+let trailEdge = darkTrailEdge;
 const popSound = new Audio(new URL("../pop.mp3", import.meta.url));
 
 // 빛이 화면 경계와 여백을 벗어났는지 확인합니다.
@@ -18,13 +20,11 @@ function distanceFromCenter(light) {
     );
 }
 
-export class Light {
+class Light {
     // 지정한 색과 감정으로 빛 하나를 만듭니다.
     constructor(color, emotion, opacity = 1) {
         this.x = Math.random() * window.innerWidth;
         this.y = Math.random() * window.innerHeight;
-        this.previousX = this.x;
-        this.previousY = this.y;
         this.color = color;
         this.emotion = emotion;
         this.opacity = opacity;
@@ -32,20 +32,15 @@ export class Light {
         this.speed = CONFIG.lightSpeed;
         this.angle = Math.random() * Math.PI * 2;
         this.out = false;
-        this.finishing = false;
         this.finishMode = null;
-        this.dissipation = 0;
-        this.finishStartSpeed = CONFIG.lightSpeed;
         this.finishTargetAngle = this.angle;
         this.trails = [];
     }
 
     // 빛을 중앙으로 모으거나 화면 밖으로 보내는 모드로 전환합니다.
     startFinishing(mode) {
-        if (this.finishing) return;
-        this.finishing = true;
+        if (this.finishMode) return;
         this.finishMode = mode;
-        this.finishStartSpeed = this.speed;
 
         if (mode === "escape") {
             this.finishTargetAngle = Math.atan2(
@@ -73,65 +68,47 @@ export class Light {
         }
     }
 
-    // 빛의 방향, 위치, 잔광을 시간에 따라 갱신합니다.
-    update(deltaTime) {
-        this.previousX = this.x;
-        this.previousY = this.y;
-        let angleDiff = 0;
+    angleToCenter() {
+        return Math.atan2(window.innerHeight / 2 - this.y, window.innerWidth / 2 - this.x);
+    }
 
-        if (this.finishing) {
-            const elapsed = state.lightsDissipationProgress * CONFIG.lightsDissipationDuration;
+    angleDifference(target) {
+        const difference = target - this.angle;
+        return Math.atan2(Math.sin(difference), Math.cos(difference));
+    }
 
-            if (this.finishMode === "gather") {
-                const opacityFade = 1 - Math.exp(-4.5 * elapsed / CONFIG.lightsBurstTime);
-                this.opacity = this.initialOpacity * (1 - opacityFade * 0.35);
-                this.dissipation = Math.min(1, elapsed / CONFIG.lightsBurstTime);
-                const centerAngle = Math.atan2(
-                    window.innerHeight / 2 - this.y,
-                    window.innerWidth / 2 - this.x
-                );
-                angleDiff = Math.atan2(
-                    Math.sin(centerAngle - this.angle),
-                    Math.cos(centerAngle - this.angle)
-                );
-                this.speed = lerp(
-                    this.finishStartSpeed,
-                    this.finishStartSpeed * CONFIG.focusFinalSpeedRatio,
-                    this.dissipation
-                );
-            } else {
-                this.dissipation = 0;
-                this.opacity = this.initialOpacity;
-                this.speed = this.finishStartSpeed;
-                angleDiff = Math.atan2(
-                    Math.sin(this.finishTargetAngle - this.angle),
-                    Math.cos(this.finishTargetAngle - this.angle)
-                );
-            }
-
-            const turnRate = this.finishMode === "gather"
-                ? 1.4 + this.dissipation * 1.2
-                : CONFIG.escapeTurnRate;
-            const maxTurn = turnRate * deltaTime;
-            this.angle += Math.max(-maxTurn, Math.min(maxTurn, angleDiff));
-        } else {
+    updateDirection(deltaTime) {
+        if (!this.finishMode) {
             this.checkOutOfBounds();
-
             if (this.out) {
-                const targetAngle = Math.atan2(
-                    window.innerHeight / 2 - this.y,
-                    window.innerWidth / 2 - this.x
-                );
-                const difference = Math.atan2(
-                    Math.sin(targetAngle - this.angle),
-                    Math.cos(targetAngle - this.angle)
-                );
-                this.angle += difference * (1 - Math.exp(-4 * deltaTime));
+                this.angle += this.angleDifference(this.angleToCenter()) * (1 - Math.exp(-4 * deltaTime));
             } else {
                 this.angle += Math.random() * Math.PI / 18 - Math.PI / 36;
             }
+            return;
         }
 
+        let target = this.finishTargetAngle;
+        let turnRate = CONFIG.escapeTurnRate;
+        if (this.finishMode === "gather") {
+            const elapsed = state.finishElapsed;
+            const progress = Math.min(1, elapsed / CONFIG.lightsBurstTime);
+            const fade = 1 - Math.exp(-4.5 * elapsed / CONFIG.lightsBurstTime);
+            this.opacity = this.initialOpacity * (1 - fade * 0.35);
+            this.speed = CONFIG.lightSpeed * lerp(1, CONFIG.focusFinalSpeedRatio, progress);
+            target = this.angleToCenter();
+            turnRate = 1.4 + progress * 1.2;
+        }
+        const maxTurn = turnRate * deltaTime;
+        const difference = this.angleDifference(target);
+        this.angle += Math.max(-maxTurn, Math.min(maxTurn, difference));
+    }
+
+    // 이동 경로를 따라 잔광을 일정한 간격으로 남깁니다.
+    update(deltaTime) {
+        const previousX = this.x;
+        const previousY = this.y;
+        this.updateDirection(deltaTime);
         this.x += Math.cos(this.angle) * this.speed * deltaTime;
         this.y += Math.sin(this.angle) * this.speed * deltaTime;
 
@@ -139,16 +116,16 @@ export class Light {
         if (escaped) return;
 
         const distance = Math.hypot(
-            this.x - this.previousX,
-            this.y - this.previousY
+            this.x - previousX,
+            this.y - previousY
         );
         const steps = Math.max(1, Math.ceil(distance / CONFIG.trailSpacing));
 
         for (let i = 1; i <= steps; i++) {
             const progress = i / steps;
             this.trails.push({
-                x: lerp(this.previousX, this.x, progress),
-                y: lerp(this.previousY, this.y, progress),
+                x: lerp(previousX, this.x, progress),
+                y: lerp(previousY, this.y, progress),
                 age: 0
             });
         }
@@ -160,10 +137,7 @@ export class Light {
         gradient.addColorStop(0, `rgba(255, 255, 255, ${this.opacity})`);
         gradient.addColorStop(0.15, `rgba(255, 255, 255, ${this.opacity * 0.95})`);
         gradient.addColorStop(CONFIG.lightGradient, hexToRgba(this.color, this.opacity));
-        gradient.addColorStop(
-            1,
-            `rgba(${state.backgroundTone.r}, ${state.backgroundTone.g}, ${state.backgroundTone.b}, 0)`
-        );
+        gradient.addColorStop(1, trailEdge);
 
         context.fillStyle = gradient;
         context.beginPath();
@@ -277,9 +251,7 @@ function drawBurstParticles(deltaTime) {
 }
 
 // 남은 빛과 폭죽의 밝기에 맞춰 배경 진행도를 계산합니다.
-function syncBackgroundWithLights() {
-    if (!state.isFinishingLights || state.finishTotalEnergy <= 0) return;
-
+function updateFinishBackground() {
     let remainingEnergy = 0;
     for (const light of state.lights) {
         if (light.finishMode === "escape") {
@@ -299,30 +271,12 @@ function syncBackgroundWithLights() {
         remainingEnergy += particle.energyWeight * (1 - particle.age / particle.life);
     }
 
-    state.backgroundProgress = clamp01(1 - remainingEnergy / state.finishTotalEnergy);
-}
-
-// 계산된 진행도를 배경색과 글자색에 반영합니다.
-function updateFinishBackground() {
-    state.backgroundTone = {
-        r: Math.round(lerp(5, 255, state.backgroundProgress)),
-        g: Math.round(lerp(9, 255, state.backgroundProgress)),
-        b: Math.round(lerp(20, 255, state.backgroundProgress))
-    };
-    document.body.style.backgroundColor = `rgb(${state.backgroundTone.r}, ${state.backgroundTone.g}, ${state.backgroundTone.b})`;
-    document.body.style.color = `rgb(${Math.round(244 - 220 * state.backgroundProgress)}, ${Math.round(245 - 220 * state.backgroundProgress)}, ${Math.round(247 - 220 * state.backgroundProgress)})`;
-}
-
-// 모든 빛과 폭죽이 사라지면 감사 화면을 표시합니다.
-function finishIfComplete() {
-    if (!state.isFinishingLights || state.lights.length > 0 || state.burstParticles.length > 0) return;
-
-    state.lightsDissipationProgress = 1;
-    state.backgroundProgress = 1;
-    state.backgroundTone = { r: 255, g: 255, b: 255 };
-    document.body.style.backgroundColor = "#fff";
-    document.body.style.color = "#181818";
-    document.getElementById("ending-screen").hidden = false;
+    const progress = clamp01(1 - remainingEnergy / state.finishTotalEnergy);
+    const red = Math.round(lerp(5, 255, progress));
+    const green = Math.round(lerp(9, 255, progress));
+    const blue = Math.round(lerp(20, 255, progress));
+    trailEdge = `rgba(${red}, ${green}, ${blue}, 0)`;
+    document.body.style.backgroundColor = `rgb(${red}, ${green}, ${blue})`;
 }
 
 // 한 프레임의 애니메이션과 종료 상태를 처리합니다.
@@ -334,20 +288,20 @@ function animate(currentTime) {
     state.previousFrameTime = currentTime;
 
     if (state.isFinishingLights) {
-        state.lightsDissipationProgress = Math.min(
-            1,
-            state.lightsDissipationProgress + deltaTime / CONFIG.lightsDissipationDuration
-        );
+        state.finishElapsed += deltaTime;
     }
 
     context.clearRect(0, 0, window.innerWidth, window.innerHeight);
     drawLights(deltaTime);
-    removeCompletedLights(state.lightsDissipationProgress * CONFIG.lightsDissipationDuration);
+    if (state.isFinishingLights) removeCompletedLights(state.finishElapsed);
     drawBurstParticles(deltaTime);
-    syncBackgroundWithLights();
-
-    if (state.isFinishingLights) updateFinishBackground();
-    finishIfComplete();
+    if (state.isFinishingLights) {
+        updateFinishBackground();
+        if (state.lights.length === 0 && state.burstParticles.length === 0) {
+            state.isFinishingLights = false;
+            document.getElementById("ending-screen").hidden = false;
+        }
+    }
     requestAnimationFrame(animate);
 }
 
@@ -356,8 +310,6 @@ export function resizeCanvas() {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.floor(window.innerWidth * pixelRatio);
     canvas.height = Math.floor(window.innerHeight * pixelRatio);
-    canvas.style.width = `${window.innerWidth}px`;
-    canvas.style.height = `${window.innerHeight}px`;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 }
 
@@ -369,23 +321,20 @@ export function startAnimation() {
 // 감정 가중치에 맞춰 빛을 만들고 최대 개수를 유지합니다.
 export function createLightInstances(emotions, textLength) {
     const lightCount = Math.min(
-        CONFIG.maxLightsPerResponse,
+        CONFIG.maxLights,
         CONFIG.minLightsPerResponse + Math.floor(Math.max(0, textLength - 1) / 10)
     );
     const counts = distributeLightCounts(emotions, lightCount);
-    const additions = [];
 
     emotions.forEach((emotion, index) => {
         const focused = emotion.name === state.focusEmotion;
-        const color = focused ? state.focusEmotionColor : emotion.color;
         const opacity = focused ? 1 : 0.2;
 
         for (let i = 0; i < counts[index]; i++) {
-            additions.push(new Light(color, emotion.name, opacity));
+            state.lights.push(new Light(emotion.color, emotion.name, opacity));
         }
     });
 
-    state.lights.push(...additions);
     if (state.lights.length > CONFIG.maxLights) {
         state.lights.splice(0, state.lights.length - CONFIG.maxLights);
     }
@@ -393,29 +342,20 @@ export function createLightInstances(emotions, textLength) {
 
 // 감정별 가중치에 따라 정해진 빛 개수를 나눕니다.
 function distributeLightCounts(emotions, lightCount) {
-    if (emotions.length === 0) return [];
-
-    const counts = Array(emotions.length).fill(0);
-    const remaining = lightCount;
-    if (remaining <= 0) return counts;
-
-    const totalWeight = emotions.reduce((sum, emotion) => sum + emotion.weight, 0);
-    const weights = totalWeight > 0
-        ? emotions.map(emotion => emotion.weight / totalWeight)
-        : emotions.map(() => 1 / emotions.length);
+    const counts = [];
     const fractions = [];
     let assigned = 0;
 
-    weights.forEach((weight, index) => {
-        const exactShare = remaining * weight;
+    emotions.forEach(({ weight }, index) => {
+        const exactShare = lightCount * weight / 100;
         const wholeShare = Math.floor(exactShare);
-        counts[index] += wholeShare;
+        counts[index] = wholeShare;
         assigned += wholeShare;
         fractions.push({ index, fraction: exactShare - wholeShare });
     });
 
     fractions.sort((a, b) => b.fraction - a.fraction);
-    for (let i = 0; i < remaining - assigned; i++) {
+    for (let i = 0; i < lightCount - assigned; i++) {
         counts[fractions[i].index]++;
     }
 
@@ -425,8 +365,7 @@ function distributeLightCounts(emotions, lightCount) {
 // 감정별 종료 모드를 설정하고 마무리 애니메이션을 시작합니다.
 export function beginFinish() {
     state.isFinishingLights = true;
-    state.lightsDissipationProgress = 0;
-    state.backgroundProgress = 0;
+    state.finishElapsed = 0;
     state.finishTotalEnergy = state.lights.reduce(
         (energy, light) => energy + light.initialOpacity,
         0
@@ -444,10 +383,8 @@ export function resetLightScene() {
     state.lights.length = 0;
     state.burstParticles.length = 0;
     state.isFinishingLights = false;
-    state.lightsDissipationProgress = 0;
-    state.backgroundProgress = 0;
+    state.finishElapsed = 0;
     state.finishTotalEnergy = 0;
-    state.backgroundTone = { r: 5, g: 9, b: 20 };
-    document.body.style.backgroundColor = "#050914";
-    document.body.style.color = "#f4f5f7";
+    trailEdge = darkTrailEdge;
+    document.body.style.backgroundColor = "";
 }

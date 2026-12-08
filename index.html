@@ -14,7 +14,7 @@
 
     <main class="start-screen" id="start-screen">
         <section class="start-card">
-            <div id="emotion-step" class="setup-step">
+            <div id="emotion-step">
                 <p class="eyebrow">잠시 멈춰 마음을 바라보는 시간</p>
                 <h1>지금 어떤 감정을 느끼고 있나요?</h1>
                 <p class="description">
@@ -57,7 +57,7 @@
                 </button>
             </div>
 
-            <form id="color-step" class="setup-step" hidden>
+            <form id="color-step" hidden>
                 <p class="eyebrow">선택한 감정에 색을 입혀보세요</p>
                 <h1>
                     <span id="selected-emotion-name"></span>에
@@ -88,8 +88,8 @@
     <div class="input-area" id="writing-screen" hidden>
         <form id="input-form">
             <textarea placeholder="마음에 걸리는 일을 자유롭게 적어보세요" id="user-input" rows="1"></textarea>
-            <button id="send-button" type="submit">보내기</button>
-            <button id="release-emotion-button" type="button" hidden>&#48731;&#51012; &#48372;&#45236;&#44592;</button>
+            <button type="submit">보내기</button>
+            <button id="release-emotion-button" type="button" hidden>빛을 보내기</button>
         </form>
     </div>
 

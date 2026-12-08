@@ -5,7 +5,6 @@ export const CONFIG = Object.freeze({
     trailLifeTime: 0.6,
     trailSpacing: 8,
     minLightsPerResponse: 3,
-    maxLightsPerResponse: 20,
     maxLights: 20,
     lightsDissipationDuration: 8,
     lightsBurstTime: 6.6,
@@ -30,17 +29,14 @@ export const state = {
     focusEmotionColor: "#FF4F4F",
     firstInputAt: null,
     previousInputAt: null,
-    longPauseCount: 0,
     accumulatedPauseTime: 0,
     backspaceCount: 0,
     lights: [],
     burstParticles: [],
     previousFrameTime: 0,
     isFinishingLights: false,
-    lightsDissipationProgress: 0,
-    backgroundProgress: 0,
-    finishTotalEnergy: 0,
-    backgroundTone: { r: 5, g: 9, b: 20 }
+    finishElapsed: 0,
+    finishTotalEnergy: 0
 };
 
 // 숫자를 0과 1 사이로 제한합니다.
@@ -64,7 +60,6 @@ export function hexToRgba(hex, alpha = 1) {
 export function resetWritingMetrics() {
     state.firstInputAt = null;
     state.previousInputAt = null;
-    state.longPauseCount = 0;
     state.accumulatedPauseTime = 0;
     state.backspaceCount = 0;
 }

@@ -5,9 +5,7 @@ const emotionOptions = Object.entries(EMOTION_DEFAULT_COLORS).map(
 );
 
 // 입력 시간, 멈춤, 지움 횟수로 감정 비중을 계산합니다.
-export function analyzeEmotion(text) {
-    const now = performance.now();
-    const characterCount = [...text].length;
+export function calculateEmotionWeights(characterCount, now) {
     const writingDuration = state.firstInputAt === null
         ? 0
         : (now - state.firstInputAt) / 1000;
@@ -47,12 +45,11 @@ function selectEmotions(emotionFactor) {
         ? clamp01(emotionFactor)
         : 0;
     const focusOption = {
-        name: state.focusEmotion || "분노",
+        name: state.focusEmotion,
         color: state.focusEmotionColor
     };
     const otherOptions = emotionOptions
-        .filter(emotion => emotion.name !== focusOption.name)
-        .map(emotion => ({ ...emotion }));
+        .filter(emotion => emotion.name !== focusOption.name);
 
     for (let i = otherOptions.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
