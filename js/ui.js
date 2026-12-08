@@ -64,7 +64,7 @@ function handleSubmit(event) {
     const now = performance.now();
     recordPause(now);
     const characterCount = [...text].length;
-    const emotions = calculateEmotionWeights(characterCount, now);
+    const emotions = calculateEmotionWeights(characterCount, now, text);
     createLightInstances(emotions, characterCount);
     resetWritingMetrics();
     userInput.value = "";

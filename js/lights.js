@@ -359,6 +359,14 @@ function distributeLightCounts(emotions, lightCount) {
         counts[fractions[i].index]++;
     }
 
+    // 선택한 감정이 반올림으로 빠지면 가장 많이 배정된 감정에서 빛 하나를 옮깁니다.
+    const focusIndex = emotions.findIndex(emotion => emotion.name === state.focusEmotion);
+    if (counts[focusIndex] === 0) {
+        const donorIndex = counts.indexOf(Math.max(...counts));
+        counts[donorIndex]--;
+        counts[focusIndex] = 1;
+    }
+
     return counts;
 }
 
